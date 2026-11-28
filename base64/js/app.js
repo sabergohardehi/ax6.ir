@@ -19,60 +19,65 @@
     return b64;
   }
 
-  function b64ToBytes(b64) {
-    b64 = b64.replace(/-/g, "+").replace(/_/g, "/");
-    while (b64.length % 4) b64 += "=";
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return bytes;
+  function encodeText() {
+    const bytes = new TextEncoder().encode(input.value);
+    output.value = bytesToB64(bytes);
+    ax6.setHint(hint, ax6.t("b64.encoded", { n: bytes.length }), "success");
   }
 
-  function encode() {
-    const text = input.value;
-    if (!text) { hint.textContent = "Enter some text"; return; }
+  function decodeText() {
     try {
-      const bytes = new TextEncoder().encode(text);
-      output.value = bytesToB64(bytes);
-      hint.textContent = "Encoded";
-    } catch (e) { hint.textContent = "Encode error"; }
+      let s = input.value.replace(/\s+/g, "");
+      if (urlsafe.checked || /[-_]/.test(s)) s = s.replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      const bin = atob(s);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      output.value = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+      ax6.setHint(hint, ax6.t("b64.decoded", { n: bytes.length }), "success");
+    } catch {
+      ax6.setHint(hint, ax6.t("b64.invalid"), "error");
+    }
   }
 
-  function decode() {
-    const b64 = input.value.trim();
-    if (!b64) { hint.textContent = "Enter Base64"; return; }
-    try {
-      const bytes = b64ToBytes(b64);
-      output.value = new TextDecoder().decode(bytes);
-      hint.textContent = "Decoded";
-    } catch (e) { hint.textContent = "Invalid Base64"; }
-  }
+  document.getElementById("btn-encode").addEventListener("click", encodeText);
+  document.getElementById("btn-decode").addEventListener("click", decodeText);
+  document.getElementById("btn-swap").addEventListener("click", function () {
+    const a = input.value;
+    input.value = output.value;
+    output.value = a;
+  });
+  document.getElementById("btn-copy").addEventListener("click", function () {
+    ax6.copyText(output.value, hint);
+  });
 
-  document.getElementById("btn-encode").onclick = encode;
-  document.getElementById("btn-decode").onclick = decode;
-  document.getElementById("btn-swap").onclick = () => {
-    const t = input.value; input.value = output.value; output.value = t;
-  };
-  document.getElementById("btn-copy").onclick = () => {
-    navigator.clipboard.writeText(output.value).then(() => hint.textContent = "Copied");
-  };
-
-  file.onchange = (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
+  function readFile(f) {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = function () {
       const bytes = new Uint8Array(reader.result);
       output.value = bytesToB64(bytes);
-      hint.textContent = "File encoded";
+      input.value = "";
+      ax6.setHint(hint, ax6.t("b64.file", { name: f.name, n: bytes.length }), "success");
     };
     reader.readAsArrayBuffer(f);
-  };
+  }
 
-  drop.ondragover = (e) => e.preventDefault();
-  drop.ondrop = (e) => {
+  drop.addEventListener("click", function () {
+    file.click();
+  });
+  file.addEventListener("change", function () {
+    if (file.files[0]) readFile(file.files[0]);
+  });
+  drop.addEventListener("dragover", function (e) {
     e.preventDefault();
-    file.files = e.dataTransfer.files;
-    file.onchange({target: file});
-  };
+    drop.classList.add("over");
+  });
+  drop.addEventListener("dragleave", function () {
+    drop.classList.remove("over");
+  });
+  drop.addEventListener("drop", function (e) {
+    e.preventDefault();
+    drop.classList.remove("over");
+    if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+  });
 })();
